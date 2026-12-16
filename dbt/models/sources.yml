@@ -1,0 +1,15 @@
+version: 2
+
+sources:
+  - name: staging
+    schema: staging
+    tables:
+      - name: customers
+        loaded_at_field: updated_at
+      - name: orders
+        loaded_at_field: updated_at
+      - name: products
+        loaded_at_field: updated_at
+      - name: payments
+        loaded_at_field: updated_at
+      - name: inventory

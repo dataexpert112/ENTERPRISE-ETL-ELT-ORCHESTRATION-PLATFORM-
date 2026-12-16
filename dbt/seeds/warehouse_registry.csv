@@ -1,0 +1,5 @@
+warehouse_id,warehouse_name,region,country
+1,West Distribution Hub,West,USA
+2,Central Distribution Hub,Central,USA
+3,East Distribution Hub,East,USA
+4,International Distribution Hub,International,USA

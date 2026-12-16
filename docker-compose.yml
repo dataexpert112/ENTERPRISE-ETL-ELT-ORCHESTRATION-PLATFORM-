@@ -1,0 +1,92 @@
+name: enterprise-etl
+
+x-airflow-common: &airflow-common
+  build: .
+  env_file: .env
+  environment:
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__CORE__LOAD_EXAMPLES: "False"
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@airflow_metadata:5432/airflow
+    WAREHOUSE_DSN: postgresql://etl_user:etl_password@warehouse:5432/etl_warehouse
+  volumes:
+    - ./dags:/opt/airflow/dags
+    - ./src:/opt/airflow/src
+    - ./ingestion:/opt/airflow/ingestion
+    - ./transformation:/opt/airflow/transformation
+    - ./master:/opt/airflow/master
+    - ./monitoring:/opt/airflow/monitoring
+    - ./dbt:/opt/airflow/dbt
+    - ./data:/opt/airflow/data
+    - ./logs:/opt/airflow/logs
+  depends_on:
+    warehouse:
+      condition: service_healthy
+    airflow_metadata:
+      condition: service_healthy
+
+services:
+  warehouse:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: etl_user
+      POSTGRES_PASSWORD: etl_password
+      POSTGRES_DB: etl_warehouse
+    ports:
+      - "${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - warehouse_data:/var/lib/postgresql/data
+      - ./sql/ddl:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U etl_user -d etl_warehouse"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  airflow_metadata:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: airflow
+      POSTGRES_DB: airflow
+    volumes:
+      - airflow_metadata_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U airflow -d airflow"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  airflow-init:
+    <<: *airflow-common
+    command: bash -c "airflow db migrate && airflow users create --username admin --password admin --firstname Admin --lastname User --role Admin --email admin@example.com"
+    restart: "no"
+
+  scheduler:
+    <<: *airflow-common
+    command: scheduler
+    restart: unless-stopped
+
+  webserver:
+    <<: *airflow-common
+    command: webserver
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+
+  dashboard:
+    build: .
+    command: streamlit run /opt/airflow/dashboard/app.py --server.address=0.0.0.0 --server.port=8501
+    environment:
+      WAREHOUSE_DSN: postgresql://etl_user:etl_password@warehouse:5432/etl_warehouse
+    ports:
+      - "8501:8501"
+    volumes:
+      - ./dashboard:/opt/airflow/dashboard
+    depends_on:
+      warehouse:
+        condition: service_healthy
+
+volumes:
+  warehouse_data:
+  airflow_metadata_data:
+
